@@ -1,0 +1,46 @@
+'use strict';
+/* Belastung, Bereitschaft und Wettkampfstand. App und Widgets rechnen beide hiermit. Alles sind Faustwerte, keine Messwerte.
+   Belastung = Minuten × Anstrengung von 1 bis 10. */
+const EFFORT=[[1,'1, sehr leicht'],[2,'2, leicht'],[3,'3, locker'],[4,'4, etwas anstrengend'],[5,'5, anstrengend'],[6,'6, deutlich anstrengend'],[7,'7, sehr anstrengend'],[8,'8, hart'],[9,'9, sehr hart'],[10,'10, alles gegeben']];
+const TYPEEFF={'Locker / Grundlage':3,'Langer Lauf':5,'Tempo / Schwelle':7,'Intervalle':8,'Berg / Höhenmeter':7,'Trail':6,'Regeneration':2,'Wettkampf':9};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),pos=v=>typeof v==='number'&&isFinite(v)&&v>0?v:0;
+/* Höchster je gemessener Puls, mindestens 180, damit wenige lockere Läufe nicht als Vollgas zählen. */
+const hrTop=()=>S.runs.reduce((m,r)=>Math.max(m,pos(r.maxhr),pos(r.hr)),180);
+function load(c,e){let min,eff=pos(e.rpe),est=!eff;
+  if(c==='runs'){min=pos(e.sec)/60;if(!min){min=pos(e.km)*6.5;est=true}eff||=pos(e.hr)?clamp((e.hr/hrTop()-.5)*18,1,10):TYPEEFF[e.type]||5}
+  else if(c==='sessions'){min=pos(e.min);if(!min){min=(e.sets||[]).length*3;est=true}eff||=6}
+  else{min=pos(e.min);if(!min){min=45;est=true}eff||=5}
+  return{v:Math.round(min*eff),est}}
+const level=v=>v<150?'leicht':v<300?'mittel':v<500?'hoch':'sehr hoch';
+/* Alle Einträge bis heute, der neueste zuerst. */
+function entries(){const t=today();return Object.values(CK).flatMap(c=>S[c].filter(e=>e.date<=t).map(e=>({c,e,...load(c,e)}))).sort((a,b)=>a.e.date<b.e.date?1:a.e.date>b.e.date?-1:a.e.id<b.e.id?1:-1)}
+const ename=({c,e})=>c==='runs'?e.type||'Lauf':e.title||(c==='sessions'?'Krafttraining':'Sonstiges');
+const einfo=({c,e})=>c==='runs'?[f(e.km)+' km',e.sec&&dur(e.sec)].filter(Boolean).join(', '):c==='sessions'?[(e.sets||[]).length+((e.sets||[]).length===1?' Satz':' Sätze'),e.min&&f(e.min,0)+' min'].filter(Boolean).join(', '):e.min?f(e.min,0)+' min':'';
+
+/* Was du gewohnt bist: halbe Wochenbelastung der letzten vier Wochen, mindestens 300. */
+const usual=(x=entries())=>Math.max(300,x.filter(q=>q.e.date>add(today(),-28)).reduce((s,q)=>s+q.v,0)/8);
+/* Erholung an einem Tag: Die Belastung jeder Einheit halbiert sich alle anderthalb Tage. */
+function fresh(d,x=entries()){if(!x.length)return null;const rest=x.filter(q=>q.e.date<=d&&diff(q.e.date,d)<=14).reduce((s,q)=>s+q.v*.5**(diff(q.e.date,d)/1.5),0);return Math.round(clamp(100-60*rest/usual(x),5,100))}
+const word=p=>p>=80?'ausgeruht':p>=60?'bereit':p>=40?'etwas müde':'müde';
+function ready1(){const x=entries(),pct=fresh(today(),x);if(pct==null)return{pct,text:'Noch keine Einträge'};const gap=diff(x[0].e.date,today());return{pct,text:word(pct),gap,note:gap>=10?`Seit ${gap} Tagen kein Training. Der Wert heißt nur: ausgeruht, nicht fit.`:''}}
+
+/* Geplante Einheit */
+function planned(u){if(u.kind==='kraft'){const n=(u.exs||[]).reduce((s,x)=>s+pos(x.sets),0);return Math.round((pos(u.min)||n*3||60)*6)}
+  if(u.kind==='sonst')return(pos(u.min)||45)*5;
+  const r=S.runs.filter(x=>pos(x.km)&&pos(x.sec)).sort((a,b)=>a.date<b.date?1:-1).slice(0,10),p=r.length?sum(r,'sec')/sum(r,'km')/60:6.5;
+  return Math.round((pos(u.min)||(pos(u.km)?u.km*p+pos(u.elev)/10:45))*(TYPEEFF[u.type]||5))}
+const nextUnit=()=>unitsOf().filter(u=>u.date>=today()&&ustat(u)==='offen').sort(byDay)[0]||null;
+const longest=()=>Math.max(0,...inR('runs',add(today(),-42),today()).map(r=>pos(r.km)));
+function readyFor(u){const x=entries(),v=planned(u),fr=fresh(u.date,x);if(fr==null)return{pct:null,load:v,why:'Sobald du etwas eingetragen hast, rechnet die App deine Bereitschaft aus.'};
+  const L=longest(),far=u.kind==='lauf'&&pos(u.km)>Math.max(5,L*1.15),cap=far?Math.max(.3,Math.max(5,L*1.15)/u.km):1,pct=Math.round(clamp(cap*(100-(100-fr)*clamp(v/300,.6,1.4)),5,100));
+  return{pct,load:v,why:[u.date===today()?`Du bist ${word(fr)}.`:`Bis dahin bist du voraussichtlich ${word(fr)}, wenn du vorher nichts anderes machst.`,far&&`${f(u.km)} km sind deutlich mehr als dein längster Lauf der letzten sechs Wochen (${f(L)} km).`].filter(Boolean).join(' ')}}
+
+/* Wettkampf: Zeit, Vorbereitung (erledigter Teil des Plans) und Stand gegen die Zielwerte */
+function course(){const p=plan(),t=today();if(!p)return null;const us=unitsOf(p).filter(u=>u.date<t||(u.date===t&&ustat(u)==='erledigt'));if(!us.length)return null;const n=us.filter(u=>ustat(u)==='erledigt').length,pct=Math.round(n/us.length*100);return{pct,n,all:us.length,text:pct>=85?'auf Kurs':pct>=65?'leicht zurück':'zurück'}}
+function race(){const e=nextEv()[0];if(!e)return null;const t=today(),from=e.from||t,days=diff(t,e.date),time=Math.round(clamp(diff(from,t)/Math.max(1,diff(from,e.date)),0,1)*100),m=mon(t),parts=[];
+  const rule=pos(e.km)?Object.fromEntries(ruleOf(e)):{};
+  for(const k of RUNK){const g=S.goals.find(q=>q.eventId===e.id&&q.kind===k),target=pos(g?.target)||rule[k];if(!target)continue;
+    const a=k==='long'?longest():Math.max(...[0,1,2,3,4,5].map(i=>wkVal(k,null,add(m,-7*i))));parts.push({k,a,target,own:!!g,pct:Math.round(clamp(a/target,0,1)*100)})}
+  return{e,days,time,parts,pct:parts.length?Math.round(sum(parts,'pct')/parts.length):null}}
+/* Kalendertag: frei, geplant, gemacht oder Wettkampf */
+const dayKind=d=>evOn(d).length?'race':Object.values(CK).some(c=>S[c].some(e=>e.date===d))?'done':dayUnits(d).some(u=>ustat(u)==='offen')?(d<today()?'missed':'plan'):'free';

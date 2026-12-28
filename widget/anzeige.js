@@ -1,0 +1,58 @@
+'use strict';
+/* Zeichnet die Widgets. Läuft in Scriptable, zusammen mit den Rechendateien der App. Klein: Kalender. Mittel: nächste Einheit. Groß: Überblick. */
+const WC={bg:'#2b2d42',ink:'#edf2f4',mut:'#b0b9ca',line:'#4d5170',acc:'#ef8354',on:'#2b2d42'},wc=k=>new Color(WC[k]);
+const wt=(s,t,size,k='ink',w='regular',lines=1)=>{const x=s.addText(String(t));x.font=Font[w+'SystemFont'](size);x.textColor=wc(k);x.lineLimit=lines;return x};
+const wrow=(s,gap=0)=>{const r=s.addStack();r.layoutHorizontally();r.centerAlignContent();r.spacing=gap;return r};
+const wcol=(s,gap=0)=>{const r=s.addStack();r.layoutVertically();r.spacing=gap;return r};
+const canvas=(w,h)=>{const c=new DrawContext();c.size=new Size(w,h);c.opaque=false;c.respectScreenScale=true;return c};
+const wpct=p=>p==null?'–':p+' %';
+/* Text in einem Kästchen senkrecht mittig, drawTextInRect beginnt sonst oben */
+function boxText(c,t,x,y,w,h,size,k,bold){c.setFont(Font[(bold?'bold':'regular')+'SystemFont'](size));c.setTextColor(wc(k));c.setTextAlignedCenter();c.drawTextInRect(t,new Rect(x,y+(h-size*1.2)/2,w,size*1.3))}
+function ring(p,d,size){const c=canvas(d,d),r=d/2-4,at=a=>new Point(d/2+r*Math.sin(a),d/2-r*Math.cos(a)),arc=(to,k)=>{const q=new Path();q.move(at(0));const n=Math.max(2,Math.ceil(to*72));for(let i=1;i<=n;i++)q.addLine(at(to*2*Math.PI*i/n));c.addPath(q);c.setStrokeColor(wc(k));c.setLineWidth(6);c.strokePath()};
+  arc(1,'line');if(p)arc(p/100,'acc');boxText(c,wpct(p),0,0,d,d,size,'ink',true);return c.getImage()}
+function strip(p,w){const c=canvas(w,6),b=(x,k)=>{const q=new Path();q.addRoundedRect(new Rect(0,0,x,6),3,3);c.addPath(q);c.setFillColor(wc(k));c.fillPath()};b(w,'line');if(p)b(Math.max(6,w*p/100),'acc');return c.getImage()}
+const pic=(s,img,w,h)=>{const i=s.addImage(img);i.imageSize=new Size(w,h);return i};
+/* Feste Spalte am rechten Rand, damit lange Namen links sie nicht verdrängen */
+const wright=(r,w,t,size,k,g)=>{r.addSpacer();const c=r.addStack();c.layoutHorizontally();c.size=new Size(w,0);c.addSpacer();wt(c,t,size,k,g)};
+const short=d=>{const n=diff(d,today());return n===0?'Heute':n===1?'Gestern':fd(d,{weekday:'short'}).replace('.','')+' '+P(d).getDate()+'.'+(P(d).getMonth()+1)+'.'};
+const near=d=>{const n=diff(today(),d);return n===0?'Heute':n===1?'Morgen':n===-1?'Gestern':fdw(d)};
+
+function wSmall(w){w.setPadding(12,12,10,12);const t=today(),m=t.slice(0,7),first=m+'-01',D=18.8,W=Math.round(D*7);
+  const h=wrow(w);wt(h,fd(t,{month:'long'}),14,'ink','bold');h.addSpacer();w.addSpacer(5);
+  const days=[];for(let d=mon(first);d.slice(0,7)<=m||dow(d);d=add(d,1))days.push(d);
+  const rows=days.length/7,R=Math.min(18.5,96/rows),H=Math.round(13+rows*R),c=canvas(W,H);
+  DAYS.forEach((n,i)=>boxText(c,n[0],i*D,0,D,11,9,'mut'));
+  days.forEach((d,i)=>{if(d.slice(0,7)!==m)return;const k=dayKind(d),x=i%7*D,y=13+Math.floor(i/7)*R,s=R-2.5,box=new Rect(x+(D-s)/2,y+(R-s)/2,s,s),now=d===t;
+    if(k==='done'||k==='race'){c.setFillColor(wc(k==='race'?'ink':'acc'));c.fillEllipse(box)}
+    else if(k!=='free'){c.setStrokeColor(wc(k==='missed'?'mut':'acc'));c.setLineWidth(1.4);c.strokeEllipse(box)}
+    boxText(c,String(P(d).getDate()),x,y,D,R,10,k==='done'||k==='race'?'on':k==='free'&&!now?'mut':'ink',now||k==='race');
+    if(now){c.setFillColor(wc(k==='done'||k==='race'?'on':'ink'));c.fillRect(new Rect(x+D/2-4,y+R/2+5.2,8,1.2))}});
+  pic(w,c.getImage(),W,H);w.addSpacer()}
+
+function wMedium(w){w.setPadding(14,16,14,16);const u=nextUnit();
+  if(!u){wt(w,'Nächste Einheit',12,'mut','semibold');w.addSpacer(6);wt(w,plan()?'Nichts mehr offen':'Noch kein Plan',20,'ink','bold');w.addSpacer(4);wt(w,plan()?'Im Plan steht keine offene Einheit mehr.':'Leg in der App unter „Plan“ einen Trainingsplan an.',13,'mut','regular',2);w.addSpacer();return}
+  const r=readyFor(u),row=w.addStack();row.layoutHorizontally();row.spacing=14;
+  const a=wcol(row,3);wt(a,near(u.date)+', '+KIND[u.kind],12,'acc','semibold');wt(a,uname(u),20,'ink','bold').minimumScaleFactor=.75;
+  const facts=[u.kind==='lauf'&&u.title&&u.type,pos(u.km)&&f(u.km)+' km',pos(u.elev)&&f(u.elev,0)+' Hm',pos(u.min)&&f(u.min,0)+' min'].filter(Boolean).join(', ');if(facts)wt(a,facts,13,'ink','medium');
+  if(u.kind==='kraft'){const x=u.exs||[];for(const q of x.slice(0,x.length>3?2:3))wt(a,exn(q.ex)+(pos(q.sets)?' '+q.sets+' × '+(pos(q.reps)||'?'):'')+(pos(q.kg)?', '+f(q.kg)+' kg':''),13);if(x.length>3)wt(a,`und ${x.length-2} weitere`,13,'mut');if(!x.length)wt(a,'Noch keine Übungen geplant',13,'mut')}
+  else wt(a,u.goal?'Ziel: '+u.goal:'Kein Ziel eingetragen',13,u.goal?'ink':'mut','regular',facts?2:3);
+  a.addSpacer();wt(a,'Belastung etwa '+level(r.load),12,'mut');
+  row.addSpacer();const b=wcol(row,4);b.size=new Size(76,0);pic(b,ring(r.pct,76,18),76,76);const l=wrow(b);l.addSpacer();wt(l,'bereit',12,'mut');l.addSpacer();b.addSpacer()}
+
+function wLarge(w){w.setPadding(16,16,14,16);const R=race(),rd=ready1(),u=nextUnit(),ru=u&&readyFor(u),k=course(),x=entries(),W=304;
+  const h=wrow(w,8);wt(h,R?R.e.name:'Kein Wettkampf eingetragen',18,'ink','bold').minimumScaleFactor=.8;R?wright(h,80,R.days===0?'heute':R.days===1?'morgen':`${R.days} Tage`,18,'acc','bold'):h.addSpacer();
+  w.addSpacer(6);const s=wrow(w);pic(s,strip(R?R.time:0,W),W,6);s.addSpacer();w.addSpacer(4);
+  wt(w,[R&&`${R.time} % der Zeit vorbei`,k&&`Vorbereitung ${k.pct} %, ${k.text}`].filter(Boolean).join('. ')||(R?'':'In der App unter „Kalender“ eintragen'),12,'mut').minimumScaleFactor=.8;
+  w.addSpacer();const g=wrow(w);[['Heute bereit',rd.pct],['Nächste Einheit',ru?ru.pct:null],['Wettkampf',R?R.pct:null]].forEach(([n,p],i)=>{if(i)g.addSpacer();const c=wcol(g,4);c.size=new Size(94,0);const a=wrow(c);a.addSpacer();pic(a,ring(p,62,15),62,62);a.addSpacer();const b=wrow(c);b.addSpacer();wt(b,n,12,'mut');b.addSpacer()});
+  w.addSpacer();wt(w,'Nächste Einheit',12,'acc','semibold');w.addSpacer(2);
+  if(u){const r=wrow(w,8);wt(r,uname(u),15,'ink','semibold');wright(r,78,near(u.date),13,'mut');const d=udescW(u);if(d)wt(w,d,13,'mut')}else wt(w,plan()?'Nichts mehr offen':'Noch kein Plan',15,'mut');
+  w.addSpacer();wt(w,'Letzte Einheiten',12,'acc','semibold');w.addSpacer(2);
+  if(!x.length)wt(w,'Noch nichts eingetragen',15,'mut');
+  x.slice(0,3).forEach((q,i)=>{if(i)w.addSpacer(3);const r=wrow(w,6);const a=r.addStack();a.layoutHorizontally();a.size=new Size(58,0);wt(a,short(q.e.date),13,'mut');a.addSpacer();wt(r,ename(q)+(q.c==='runs'?', '+f(q.e.km)+' km':''),13,'ink','medium');wright(r,64,level(q.v),13,i?'mut':'acc','semibold')})}
+const udescW=u=>u.kind==='kraft'?(u.exs||[]).map(x=>exn(x.ex)).join(', '):[pos(u.km)&&f(u.km)+' km',pos(u.elev)&&f(u.elev,0)+' Hm',pos(u.min)&&f(u.min,0)+' min',u.goal].filter(Boolean).join(', ');
+
+/* backup und runs sind die Dateien aus dem privaten Repository, als Text */
+function widgetFor(family,backup,runs){
+  const d=readBackup(backup).data;for(const c of COL)setCol(c,d[c]);
+  if(runs){let l=null;try{l=JSON.parse(runs)}catch(e){}if(Array.isArray(l))for(const[c,id,v]of mergeRuns(l).ops)setCol(c,[...S[c].filter(q=>q.id!==id),...(v?[{...v,id}]:[])])}
+  const w=new ListWidget();w.backgroundColor=wc('bg');({small:wSmall,medium:wMedium}[family]||wLarge)(w);return w}

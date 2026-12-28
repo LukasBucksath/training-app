@@ -37,7 +37,7 @@ async function write(ops){
   if(!ready){toast('Speichern gerade nicht möglich. Bitte kurz warten und erneut versuchen.');return null}
   const last=new Map(ops.map(([c,id,v])=>{let d=null;if(v){const{id:_,...x}=v;for(const k in x)if(x[k]===undefined)x[k]=null;d=x}return[c+'/'+id,[c,id,d]]}));
   const undo=[...last.values()].map(([c,id])=>[c,id,get(c,id)||null]);
-  try{await Store.batch([...last.values()]);return undo}
+  try{await Store.batch([...last.values()]);Sync.soon();return undo}
   catch(e){console.error(e);toast(e?.name==='QuotaExceededError'?'Der Speicher des Geräts ist voll. Nicht gespeichert.':'Nicht gespeichert. Deine Eingaben sind noch da, bitte erneut versuchen.');return null}}
 const save=async(c,id,data)=>!!await write([[c,id,data]]);
 
@@ -106,6 +106,8 @@ function gstat(g){const t=today(),a=metric(g,t),left=diff(t,g.by),u=GK[g.kind][1
     return{...r,w,s,ok,st:!s?'Diese Woche ist nichts vorgegeben':w>=s*.97-1e-9?'Im Plan, Wochenvorgabe erfüllt':ok?'Im Plan':'Hinter Plan, es fehlen '+f(d-w)+' '+u}}
   const s=soll(g,t),ok=a>=s*.97;return{...r,s,ok,sp:g.target>g.start?(s-g.start)/(g.target-g.start)*100:100,st:ok?'Im Plan':'Hinter Plan, es fehlen '+f(s-a)+' '+u,wk:left>0?(g.target-a)/Math.max(1,left/7):0,next:soll(g,add(mon(t),6))}}
 const nextEv=()=>S.events.filter(e=>e.date>=today()).sort((a,b)=>a.date<b.date?-1:1);
+/* Grobe Zielwerte für einen Wettkampf aus Distanz und Höhenmetern */
+const ruleOf=e=>{const d=e.days||1;return[['long',Math.min(35,Math.round(e.km/d*.7))],['weekkm',Math.max(25,Math.round(e.km*(d>1?1:1.3)))],...(e.elev?[['weekelev',Math.round(e.elev/50)*50]]:[])]};
 const evOn=d=>S.events.filter(e=>d>=e.date&&d<=add(e.date,(e.days||1)-1));
 
 /* Woche kopieren: liefert die Änderungen, ohne sie zu speichern. */

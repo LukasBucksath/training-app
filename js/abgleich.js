@@ -47,7 +47,7 @@ async function exportFile(){const b=backupOf(await Store.dump()),a=document.crea
 
 class GhError extends Error{constructor(code,msg){super(msg);this.code=code}}
 const Sync=(()=>{
-  let user='',token='',busy=null;
+  let user='',token='',busy=null,later;
   const st={state:{},fileAt:null};
   const keepState=async x=>{st.state={...st.state,...x};await Store.setMeta('sync',st.state)};
   async function call(path,opt={},raw){let r;
@@ -92,6 +92,8 @@ const Sync=(()=>{
     async dirty(){return(await Store.dump()).rev!==st.state.rev},
     /* Läuft nie doppelt. Liefert null oder den Fehler. */
     run(){if(!st.linked)return Promise.resolve(null);return busy??=work().finally(()=>{busy=null})},
+    /* Kurz nach einer Änderung sichern, damit Sicherung und Widgets aktuell sind. */
+    soon(){clearTimeout(later);if(st.linked)later=setTimeout(()=>st.run(),4000)},
     async choose(which){const c=st.state.conflict;if(!c)return;await busy;
       if(which==='github'){const files=await listing(),sha=files['backup.json'],r=await remote();await restore(r.data);await keepState({sha,rev:(await Store.dump()).rev,backupAt:r.savedAt,conflict:null})}
       else{const files=await listing();if(files['backup.json']!==c.sha){await saveBackup(files);if(st.state.conflict)throw new GhError(409,'Auf GitHub liegt inzwischen ein noch neuerer Stand. Bitte sieh ihn dir an und wähle erneut.');return}await put(c.sha)}}}))})();
