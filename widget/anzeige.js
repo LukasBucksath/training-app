@@ -44,6 +44,7 @@ function wLarge(w){w.setPadding(16,16,14,16);const R=race(),rd=ready1(),u=nextUn
   w.addSpacer(6);const s=wrow(w);pic(s,strip(R?R.time:0,W),W,6);s.addSpacer();w.addSpacer(4);
   wt(w,[R&&`${R.time} % der Zeit vorbei`,k&&`Vorbereitung ${k.pct} %, ${k.text}`].filter(Boolean).join('. ')||(R?'':'In der App unter „Kalender“ eintragen'),12,'mut').minimumScaleFactor=.8;
   w.addSpacer();const g=wrow(w);[['Heute bereit',rd.pct],['Nächste Einheit',ru?ru.pct:null],['Wettkampf',R?R.pct:null]].forEach(([n,p],i)=>{if(i)g.addSpacer();const c=wcol(g,4);c.size=new Size(94,0);const a=wrow(c);a.addSpacer();pic(a,ring(p,62,15),62,62);a.addSpacer();const b=wrow(c);b.addSpacer();wt(b,n,12,'mut');b.addSpacer()});
+  const B=body(),bt=B&&[B.sleep&&'Schlaf '+sleepText(B.sleep),(B.bb??B.bbMax)!=null&&'Body Battery '+(B.bb??B.bbMax),B.hrv&&'HRV '+B.hrv].filter(Boolean).join(', ');if(bt){w.addSpacer();wt(w,(B.date===today()?'':'Gestern: ')+bt,13,'ink','medium').minimumScaleFactor=.75}
   w.addSpacer();wt(w,'Nächste Einheit',12,'acc','semibold');w.addSpacer(2);
   if(u){const r=wrow(w,8);wt(r,uname(u),15,'ink','semibold');wright(r,78,near(u.date),13,'mut');const d=udescW(u);if(d)wt(w,d,13,'mut')}else wt(w,plan()?'Nichts mehr offen':'Noch kein Plan',15,'mut');
   w.addSpacer();wt(w,'Letzte Einheiten',12,'acc','semibold');w.addSpacer(2);
@@ -55,4 +56,10 @@ const udescW=u=>u.kind==='kraft'?(u.exs||[]).map(x=>exn(x.ex)).join(', '):[pos(u
 function widgetFor(family,backup,runs){
   const d=readBackup(backup).data;for(const c of COL)setCol(c,d[c]);
   if(runs){let l=null;try{l=JSON.parse(runs)}catch(e){}if(Array.isArray(l))for(const[c,id,v]of mergeRuns(l).ops)setCol(c,[...S[c].filter(q=>q.id!==id),...(v?[{...v,id}]:[])])}
-  const w=new ListWidget();w.backgroundColor=wc('bg');({small:wSmall,medium:wMedium}[family]||wLarge)(w);return w}
+  /* Ab hier asynchron. Fehler müssen hier enden, das eingefügte Skript fängt sie nicht mehr. */
+  return loadBody().then(l=>{setBody(l);const w=new ListWidget();w.backgroundColor=wc('bg');({small:wSmall,medium:wMedium}[family]||wLarge)(w);return w})
+    .catch(e=>{const w=new ListWidget();w.backgroundColor=wc('bg');wt(w,'Anzeige fehlgeschlagen: '+(e.message||e),13,'ink','regular',5);return w})}
+/* Körperwerte selbst laden, damit niemand das Skript neu einfügen muss. Ohne Netz gilt der letzte Stand, ohne Datei fehlen sie nur. */
+async function loadBody(){const K='trainingstracker-widget-',fm=FileManager.local(),p=fm.joinPath(fm.documentsDirectory(),K+'health.json');
+  try{const r=new Request(GH+encodeURIComponent(Keychain.get(K+'user'))+'/'+REPO+'/contents/data/health.json');r.headers={Authorization:'Bearer '+Keychain.get(K+'token'),Accept:'application/vnd.github.raw+json'};r.timeoutInterval=15;const t=await r.loadString();if(r.response.statusCode===200&&Array.isArray(JSON.parse(t))){fm.writeString(p,t);return JSON.parse(t)}}catch(e){}
+  try{return fm.fileExists(p)?JSON.parse(fm.readString(p)):[]}catch(e){return[]}}

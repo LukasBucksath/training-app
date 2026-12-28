@@ -21,8 +21,20 @@ const einfo=({c,e})=>c==='runs'?[f(e.km)+' km',e.sec&&dur(e.sec)].filter(Boolean
 const usual=(x=entries())=>Math.max(300,x.filter(q=>q.e.date>add(today(),-28)).reduce((s,q)=>s+q.v,0)/8);
 /* Erholung an einem Tag: Die Belastung jeder Einheit halbiert sich alle anderthalb Tage. */
 function fresh(d,x=entries()){if(!x.length)return null;const rest=x.filter(q=>q.e.date<=d&&diff(q.e.date,d)<=14).reduce((s,q)=>s+q.v*.5**(diff(q.e.date,d)/1.5),0);return Math.round(clamp(100-60*rest/usual(x),5,100))}
+/* Körperwerte von Garmin, je Tag einer. Liegen nur in data/health.json und im Zwischenspeicher, nicht in der Sicherung. */
+let BODY=[];
+const BODYK=['sleep','score','hrv','hrvWeek','hrvLow','hrvHigh','bb','bbMax','stress','rest','at'];
+function setBody(l){BODY=(Array.isArray(l)?l:[]).filter(d=>d&&typeof d==='object'&&isDate(d.date)&&d.date<=today()).map(d=>({date:d.date,...Object.fromEntries(BODYK.filter(k=>typeof d[k]==='number'&&isFinite(d[k])&&d[k]>=0).map(k=>[k,d[k]]))})).sort((a,b)=>a.date<b.date?1:-1)}
+/* Neuester Tag mit Werten, höchstens von gestern */
+const body=()=>BODY.find(d=>d.date>=add(today(),-1)&&Object.keys(d).some(k=>k!=='date'&&k!=='at'))||null;
+const sleepText=s=>{const m=Math.round(s/60);return Math.floor(m/60)+':'+String(m%60).padStart(2,'0')+' h'};
+/* HRV der Nacht gegen den eigenen Normalbereich: darin 100, 20 % darunter 50 */
+const hrvPct=d=>d.hrv&&d.hrvLow?Math.round(d.hrv>=d.hrvLow?100:clamp(100-(d.hrvLow-d.hrv)/d.hrvLow*250,0,100)):null;
+/* Bereitschaft heute: Training zählt doppelt, Schlaf, HRV und Body Battery je einfach. Nur Werte von heute, was fehlt, zählt nicht mit. */
+function readyParts(x=entries()){const b=BODY.find(d=>d.date===today())||{};return[['Erholung vom Training',fresh(today(),x),2],['Schlafwert',b.score??null,1],['HRV',hrvPct(b),1],['Body Battery, Höchststand',b.bbMax??null,1]].filter(q=>q[1]!=null)}
+function now1(x=entries()){const p=readyParts(x),w=p.reduce((s,q)=>s+q[2],0);return w?Math.round(clamp(p.reduce((s,q)=>s+q[1]*q[2],0)/w,5,100)):null}
 const word=p=>p>=80?'ausgeruht':p>=60?'bereit':p>=40?'etwas müde':'müde';
-function ready1(){const x=entries(),pct=fresh(today(),x);if(pct==null)return{pct,text:'Noch keine Einträge'};const gap=diff(x[0].e.date,today());return{pct,text:word(pct),gap,note:gap>=10?`Seit ${gap} Tagen kein Training. Der Wert heißt nur: ausgeruht, nicht fit.`:''}}
+function ready1(){const x=entries(),pct=now1(x);if(pct==null)return{pct,text:'Noch keine Einträge'};if(!x.length)return{pct,text:word(pct),gap:0,note:''};const gap=diff(x[0].e.date,today());return{pct,text:word(pct),gap,note:gap>=10?`Seit ${gap} Tagen kein Training. Der Wert heißt nur: ausgeruht, nicht fit.`:''}}
 
 /* Geplante Einheit */
 function planned(u){if(u.kind==='kraft'){const n=(u.exs||[]).reduce((s,x)=>s+pos(x.sets),0);return Math.round((pos(u.min)||n*3||60)*6)}
@@ -31,7 +43,7 @@ function planned(u){if(u.kind==='kraft'){const n=(u.exs||[]).reduce((s,x)=>s+pos
   return Math.round((pos(u.min)||(pos(u.km)?u.km*p+pos(u.elev)/10:45))*(TYPEEFF[u.type]||5))}
 const nextUnit=()=>unitsOf().filter(u=>u.date>=today()&&ustat(u)==='offen').sort(byDay)[0]||null;
 const longest=()=>Math.max(0,...inR('runs',add(today(),-42),today()).map(r=>pos(r.km)));
-function readyFor(u){const x=entries(),v=planned(u),fr=fresh(u.date,x);if(fr==null)return{pct:null,load:v,why:'Sobald du etwas eingetragen hast, rechnet die App deine Bereitschaft aus.'};
+function readyFor(u){const x=entries(),v=planned(u),fr=u.date===today()?now1(x):fresh(u.date,x);if(fr==null)return{pct:null,load:v,why:'Sobald du etwas eingetragen hast, rechnet die App deine Bereitschaft aus.'};
   const L=longest(),far=u.kind==='lauf'&&pos(u.km)>Math.max(5,L*1.15),cap=far?Math.max(.3,Math.max(5,L*1.15)/u.km):1,pct=Math.round(clamp(cap*(100-(100-fr)*clamp(v/300,.6,1.4)),5,100));
   return{pct,load:v,why:[u.date===today()?`Du bist ${word(fr)}.`:`Bis dahin bist du voraussichtlich ${word(fr)}, wenn du vorher nichts anderes machst.`,far&&`${f(u.km)} km sind deutlich mehr als dein längster Lauf der letzten sechs Wochen (${f(L)} km).`].filter(Boolean).join(' ')}}
 

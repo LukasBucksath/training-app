@@ -58,6 +58,7 @@ async function data(name) {
     if (e.code === 404 && name === 'runs.json') return null;
     const last = old(name);
     if (last) return last;
+    if (name === 'runs.json') return null;
     throw Error(e.code === 404 ? 'Keine Sicherung gefunden. Prüf Benutzername und Token und sichere in der App einmal.' : 'Keine Verbindung zu GitHub.');
   }
 }

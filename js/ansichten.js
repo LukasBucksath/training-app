@@ -30,10 +30,13 @@ function hints(){const x=[];
 const pc=p=>p==null?'–':p+' %';
 const gauge=(a,id,n,p,t)=>`<button class="gau" data-a="${a}" data-id="${E(id)}"><span class="n">${pc(p)}</span>${bar(p)}<b>${E(n)}</b><span class="m">${E(t)}</span></button>`;
 const loadText=q=>`${level(q.v)} (${q.est?'etwa ':''}${f(q.v,0)})`;
+/* Schlaf, Body Battery und mehr von Garmin */
+function bodyBlock(){const b=body();if(!b)return'';const c=(n,v,t)=>v==null?'':`<div class="card val"><b>${E(n)}</b><span class="n">${E(v)}</span><span class="m">${E(t||'')}</span></div>`,at=b.at?new Date(b.at):null;
+  return`<h3 style="margin-top:20px">Körperwerte von Garmin</h3><div class="g2 vals">${c('Schlaf',b.sleep?sleepText(b.sleep):null,b.score!=null?`Schlafwert ${b.score} von 100`:'')}${c('Body Battery',b.bb??b.bbMax,b.bb!=null&&b.bbMax!=null?'Höchststand '+b.bbMax:'')}${c('HRV',b.hrv?b.hrv+' ms':null,b.hrvLow&&b.hrvHigh?`Normal: ${b.hrvLow} bis ${b.hrvHigh}`:'')}${c('Stress',b.stress,'Tagesschnitt')}${c('Ruhepuls',b.rest,'Schläge pro Minute')}</div><p class="m">${b.date===today()?'Heute':'Von gestern, zählt nicht zur Bereitschaft'}${at?`. Stand ${fdw(D0(at))}, ${at.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})} Uhr`:''}</p>`}
 /* Dieselben Werte wie in den Widgets */
 function formBlock(){const r=ready1(),u=nextUnit(),q=u&&readyFor(u),R=race(),k=course(),x=entries().slice(0,3),KA={runs:'run',sessions:'gym',others:'other'};
   return`<h2>Deine Form</h2><div class="g3 gaus">${gauge('form','heute','Heute',r.pct,r.text)}${u?gauge('unit',u.id,'Nächste Einheit',q.pct,uname(u)+', '+fdw(u.date)):gauge('form','einheit','Nächste Einheit',null,plan()?'Nichts offen':'Noch kein Plan')}${gauge('form','wettkampf','Wettkampf',R?.pct,R?R.pct==null?'Distanz fehlt':'der Zielwerte':'Keiner eingetragen')}</div>
-  ${r.note?`<p class="m">${E(r.note)}</p>`:''}${R?`<p>Zeit bis zum Wettkampf: ${R.time} % vorbei</p>${bar(R.time)}`:''}${k?`<p>Vorbereitung: ${k.n} von ${k.all} fälligen Einheiten erledigt, ${k.text}</p>${bar(k.pct)}`:''}
+  ${r.note?`<p class="m">${E(r.note)}</p>`:''}${R?`<p>Zeit bis zum Wettkampf: ${R.time} % vorbei</p>${bar(R.time)}`:''}${k?`<p>Vorbereitung: ${k.n} von ${k.all} fälligen Einheiten erledigt, ${k.text}</p>${bar(k.pct)}`:''}${bodyBlock()}
   <h3 style="margin-top:20px">Letzte Einheiten</h3>${x.map(q=>li(KA[q.c],q.e.id,ename(q)+', '+fdw(q.e.date),[einfo(q),'Belastung '+loadText(q)].filter(Boolean).join('. '))).join('')||'<p class="m">Noch nichts eingetragen.</p>'}<button class="t" data-a="form">So wird gerechnet</button>`}
 const planLine=(p,t)=>t<p.start?`Beginnt am ${fdy(p.start)}, in ${diff(t,p.start)===1?'einem Tag':diff(t,p.start)+' Tagen'}`:t>p.end?'Beendet am '+fdy(p.end):[week(p,mon(t)).phase,`Woche ${weekNo(p,mon(t))} von ${weekCount(p)}`].filter(Boolean).join(', ');
 function heute(){

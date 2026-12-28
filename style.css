@@ -61,3 +61,4 @@ input::file-selector-button{font:inherit;font-weight:600;color:var(--ink);backgr
 .gaus{gap:10px}.gau{display:flex;flex-direction:column;text-align:start;padding:12px 10px;font-weight:400;border-radius:12px}.gau .n{font-size:30px}.gau .bar{width:100%;height:6px;flex:none}.gau b{font-weight:600;font-size:15px;line-height:1.25}.gau .m{font-size:13px;line-height:1.35;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .cal .tr{box-shadow:inset 0 0 0 1.5px var(--acc)}
 .steps{padding-left:22px;margin:8px 0 14px}.steps li{margin:6px 0}
+.vals{gap:10px;margin-top:10px}.val{display:flex;flex-direction:column;margin:0;padding:12px}.val .n{font-size:26px}.val .m{font-size:13px}

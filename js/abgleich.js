@@ -73,21 +73,26 @@ const Sync=(()=>{
     if(!Array.isArray(list))throw new GhError('runs','Die Datei mit den Garmin-Läufen ist nicht lesbar. Deine Einträge sind unverändert.');
     const{ops,n}=mergeRuns(list);if(ops.length&&!await write(ops))throw new GhError('lokal','Die Läufe konnten auf dem Gerät nicht gespeichert werden.');
     await keepState({runsAt:Date.now(),runsNote:[n.neu+(n.neu===1?' neuer Lauf':' neue Läufe'),n.akt&&n.akt+' aktualisiert',n.frage&&n.frage+(n.frage===1?' Rückfrage':' Rückfragen'),n.defekt&&n.defekt+' unlesbar und übersprungen'].filter(Boolean).join(', ')+'.'})}
+  /* Körperwerte. Eine unlesbare Datei lässt die bisherigen Werte stehen. */
+  async function fetchBody(files){const sha=files['health.json'];if(!sha||sha===st.state.bodySha)return;
+    let l;try{l=JSON.parse(await call('/contents/data/health.json',{},1))}catch(e){if(e instanceof GhError)throw e;l=null}
+    if(!Array.isArray(l))throw new GhError('runs','Die Datei mit den Körperwerten von Garmin ist nicht lesbar. Deine Einträge sind unverändert.');
+    setBody(l);await Store.setMeta('body',BODY);await keepState({bodySha:sha})}
   async function saveBackup(files){const sha=files['backup.json']||null,s=st.state,d=await Store.dump();
     if(sha&&sha!==s.sha){let r;try{r=await remote()}catch(e){if(e instanceof GhError)throw e;await keepState({conflict:{sha,savedAt:null,text:e.message,defekt:true}});return}if(!sameData(r.data,d.data)){await keepState({conflict:{sha,savedAt:r.savedAt,text:countText(r.data)}});return}await keepState({sha,rev:d.rev,backupAt:r.savedAt,conflict:null});return}
     if(sha&&s.rev===d.rev){if(s.conflict)await keepState({conflict:null});return}
     if(!sha&&!COL.some(c=>d.data[c].length))return;
     await put(sha)}
   async function work(){let err=null,files;
-    try{files=await listing();try{await fetchRuns(files)}catch(e){if(e.code!=='runs')throw e;err=e}await saveBackup(files)}catch(e){err=e}
+    try{files=await listing();try{await fetchRuns(files)}catch(e){if(e.code!=='runs')throw e;err=e}try{await fetchBody(files)}catch(e){if(e.code!=='runs')throw e;err??=e}await saveBackup(files)}catch(e){err=e}
     if(err&&!(err instanceof GhError))console.error(err.name);
     await keepState({error:!err||err.code==='netz'?null:err instanceof GhError?err.message:/[.]$/.test(err.message||'')?err.message:'Unerwarteter Fehler. Deine Daten sind auf dem Gerät gespeichert.',offline:err?.code==='netz',triedAt:Date.now()});
     render();return err}
   /* defineProperties statt assign: die Abfragen user, linked und busy müssen lebendig bleiben. */
   return Object.defineProperties(st,Object.getOwnPropertyDescriptors({
-    async load(){user=await Store.meta('user')||'';token=await Store.meta('token')||'';st.state=await Store.meta('sync')||{};st.fileAt=await Store.meta('fileAt')},
+    async load(){user=await Store.meta('user')||'';token=await Store.meta('token')||'';st.state=await Store.meta('sync')||{};st.fileAt=await Store.meta('fileAt');setBody(await Store.meta('body'))},
     get user(){return user},get linked(){return!!(user&&token)},get busy(){return!!busy},
-    async link(u,t){if(u!==user)await keepState({sha:null,rev:null,conflict:null});user=u;if(t)token=t;await Store.setMeta('user',user);await Store.setMeta('token',token);await keepState({error:null})},
+    async link(u,t){if(u!==user)await keepState({sha:null,rev:null,conflict:null,bodySha:null});user=u;if(t)token=t;await Store.setMeta('user',user);await Store.setMeta('token',token);await keepState({error:null})},
     async unlink(){token='';await Store.setMeta('token',null);await keepState({error:null,conflict:null,offline:false})},
     async dirty(){return(await Store.dump()).rev!==st.state.rev},
     /* Läuft nie doppelt. Liefert null oder den Fehler. */
