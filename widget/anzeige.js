@@ -15,31 +15,33 @@ const pic=(s,img,w,h)=>{const i=s.addImage(img);i.imageSize=new Size(w,h);return
 /* Feste Spalte am rechten Rand, damit lange Namen links sie nicht verdrängen */
 const wright=(r,w,t,size,k,g)=>{r.addSpacer();const c=r.addStack();c.layoutHorizontally();c.size=new Size(w,0);c.addSpacer();wt(c,t,size,k,g)};
 const short=d=>{const n=diff(d,today());return n===0?'Heute':n===1?'Gestern':fd(d,{weekday:'short'}).replace('.','')+' '+P(d).getDate()+'.'+(P(d).getMonth()+1)+'.'};
-const near=d=>{const n=diff(today(),d);return n===0?'Heute':n===1?'Morgen':n===-1?'Gestern':fdw(d)};
+const near=d=>diff(today(),d)===1?'Morgen':short(d);
+/* Kante des kleinen und Breite des großen Widgets in Punkten, je nach Bildschirm. Unbekannte Größen bekommen den nächstkleineren Wert. */
+const dim=()=>{const z=Device.screenSize(),a=Math.min(z.width,z.height),b=Math.max(z.width,z.height);return a>=428?[170,364]:a>=414?b>=896?[169,360]:[157,348]:a>=390?[158,338]:a>=375?b>=812?[155,329]:[148,321]:[141,292]};
 
-function wSmall(w){w.setPadding(12,12,10,12);const t=today(),m=t.slice(0,7),first=m+'-01',D=18.8,W=Math.round(D*7);
+function wSmall(w){w.setPadding(12,12,10,12);const t=today(),m=t.slice(0,7),first=m+'-01',K=dim()[0],D=(K-26)/7,W=Math.round(D*7);
   const h=wrow(w);wt(h,fd(t,{month:'long'}),14,'ink','bold');h.addSpacer();w.addSpacer(5);
   const days=[];for(let d=mon(first);d.slice(0,7)<=m||dow(d);d=add(d,1))days.push(d);
-  const rows=days.length/7,R=Math.min(18.5,96/rows),H=Math.round(13+rows*R),c=canvas(W,H);
+  const rows=days.length/7,R=Math.min(D,(K-60)/rows),H=Math.round(13+rows*R),c=canvas(W,H);
   DAYS.forEach((n,i)=>boxText(c,n[0],i*D,0,D,11,9,'mut'));
-  days.forEach((d,i)=>{if(d.slice(0,7)!==m)return;const k=dayKind(d),x=i%7*D,y=13+Math.floor(i/7)*R,s=R-2.5,box=new Rect(x+(D-s)/2,y+(R-s)/2,s,s),now=d===t;
+  days.forEach((d,i)=>{if(d.slice(0,7)!==m)return;const k=dayKind(d),x=i%7*D,y=13+Math.floor(i/7)*R,s=R-(rows>5?1.2:2.5),box=new Rect(x+(D-s)/2,y+(R-s)/2,s,s),now=d===t;
     if(k==='done'||k==='race'){c.setFillColor(wc(k==='race'?'ink':'acc'));c.fillEllipse(box)}
     else if(k!=='free'){c.setStrokeColor(wc(k==='missed'?'mut':'acc'));c.setLineWidth(1.4);c.strokeEllipse(box)}
-    boxText(c,String(P(d).getDate()),x,y,D,R,10,k==='done'||k==='race'?'on':k==='free'&&!now?'mut':'ink',now||k==='race');
-    if(now){c.setFillColor(wc(k==='done'||k==='race'?'on':'ink'));c.fillRect(new Rect(x+D/2-4,y+R/2+5.2,8,1.2))}});
+    boxText(c,String(P(d).getDate()),x,y,D,R,rows>5?9:10,k==='done'||k==='race'?'on':k==='free'&&!now?'mut':'ink',now||k==='race');
+    if(now){c.setFillColor(wc(k==='done'||k==='race'?'on':'ink'));c.fillRect(new Rect(x+D/2-4,y+R/2+(rows>5?4.6:5.2),8,1.2))}});
   pic(w,c.getImage(),W,H);w.addSpacer()}
 
 function wMedium(w){w.setPadding(14,16,14,16);const u=nextUnit();
   if(!u){wt(w,'Nächste Einheit',12,'mut','semibold');w.addSpacer(6);wt(w,plan()?'Nichts mehr offen':'Noch kein Plan',20,'ink','bold');w.addSpacer(4);wt(w,plan()?'Im Plan steht keine offene Einheit mehr.':'Leg in der App unter „Plan“ einen Trainingsplan an.',13,'mut','regular',2);w.addSpacer();return}
   const r=readyFor(u),row=w.addStack();row.layoutHorizontally();row.spacing=14;
   const a=wcol(row,3);wt(a,near(u.date)+', '+KIND[u.kind],12,'acc','semibold');wt(a,uname(u),20,'ink','bold').minimumScaleFactor=.75;
-  const facts=[u.kind==='lauf'&&u.title&&u.type,pos(u.km)&&f(u.km)+' km',pos(u.elev)&&f(u.elev,0)+' Hm',pos(u.min)&&f(u.min,0)+' min'].filter(Boolean).join(', ');if(facts)wt(a,facts,13,'ink','medium');
-  if(u.kind==='kraft'){const x=u.exs||[];const n=x.length>3||(x.length>2&&u.goal)?2:3,more=x.length-n,span=q=>pos(q.reps)||(/^\d+(–\d+)?( s\b)?/.exec(q.note||'')||[])[0];for(const q of x.slice(0,n))wt(a,exn(q.ex)+(pos(q.sets)?' '+q.sets+(span(q)?' × '+span(q):' Sätze'):'')+(pos(q.kg)?', '+f(q.kg)+' kg':''),13).minimumScaleFactor=.8;const l=[more>0&&`und ${more} weitere`,u.goal].filter(Boolean).join('. ');if(l)wt(a,l,13,'mut');if(!x.length)wt(a,'Noch keine Übungen geplant',13,'mut')}
+  const low=dim()[0]<158,lv='Belastung etwa '+level(r.load),kr=u.kind==='kraft',facts=[u.kind==='lauf'&&u.title&&u.type,pos(u.km)&&f(u.km)+' km',pos(u.elev)&&f(u.elev,0)+' Hm',pos(u.min)&&f(u.min,0)+' min',kr&&lv].filter(Boolean).join(', ');if(facts)wt(a,facts,13,'ink','medium').minimumScaleFactor=.8;
+  if(u.kind==='kraft'){const x=u.exs||[];const n=x.length>3||(x.length>2&&u.goal)?2:3,more=x.length-n,span=q=>pos(q.reps)||(/^\d+(–\d+)?( s\b)?/.exec(q.note||'')||[])[0];for(const q of x.slice(0,n))wt(a,exn(q.ex)+(pos(q.sets)?' '+q.sets+(span(q)?' × '+span(q):' Sätze'):'')+(pos(q.kg)?', '+f(q.kg)+' kg':''),13).minimumScaleFactor=.8;const l=[more>0&&`und ${more} weitere`,u.goal].filter(Boolean).join('. ');if(l)wt(a,l,13,'mut','regular',low||!u.goal?1:2);if(!x.length)wt(a,'Noch keine Übungen geplant',13,'mut')}
   else wt(a,u.goal?'Ziel: '+u.goal:'Kein Ziel eingetragen',13,u.goal?'ink':'mut','regular',facts?2:3);
-  a.addSpacer();wt(a,'Belastung etwa '+level(r.load),12,'mut');
+  a.addSpacer();if(!kr)wt(a,lv,12,'mut');
   row.addSpacer();const b=wcol(row,4);b.size=new Size(76,0);pic(b,ring(r.pct,76,18),76,76);const l=wrow(b);l.addSpacer();wt(l,'bereit',12,'mut');l.addSpacer();b.addSpacer()}
 
-function wLarge(w){w.setPadding(16,16,14,16);const R=race(),rd=ready1(),u=nextUnit(),ru=u&&readyFor(u),k=course(),x=entries(),W=304;
+function wLarge(w){w.setPadding(16,16,14,16);const R=race(),rd=ready1(),u=nextUnit(),ru=u&&readyFor(u),k=course(),x=entries(),W=dim()[1]-32;
   const h=wrow(w,8);wt(h,R?R.e.name:'Kein Wettkampf eingetragen',18,'ink','bold').minimumScaleFactor=.8;R?wright(h,80,R.days===0?'heute':R.days===1?'morgen':`${R.days} Tage`,18,'acc','bold'):h.addSpacer();
   w.addSpacer(6);const s=wrow(w);pic(s,strip(R?R.time:0,W),W,6);s.addSpacer();w.addSpacer(4);
   wt(w,[R&&`${R.time} % der Zeit vorbei`,k&&`Vorbereitung ${k.pct} %, ${k.text}`].filter(Boolean).join('. ')||(R?'':'In der App unter „Kalender“ eintragen'),12,'mut').minimumScaleFactor=.8;

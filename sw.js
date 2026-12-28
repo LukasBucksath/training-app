@@ -1,6 +1,6 @@
 'use strict';
 /* Legt alle App-Dateien ab, damit die App ohne Netz startet. VERSION setzt tools/version.py. */
-const VERSION='1bd23c0652';
+const VERSION='89b96cc7d1';
 const NAME='trainingstracker-'+VERSION;
 const FILES=['./','index.html','style.css','manifest.webmanifest','js/store.js','js/kern.js','js/form.js','widget/start.js','widget/anzeige.js','js/abgleich.js','js/ansichten.js','js/formulare.js','js/start.js','fonts/barlow-latin-400-normal.woff2','fonts/barlow-latin-500-normal.woff2','fonts/barlow-latin-600-normal.woff2','fonts/barlow-condensed-latin-500-normal.woff2','fonts/barlow-condensed-latin-600-normal.woff2','icons/icon-180.png','icons/icon-192.png','icons/icon-512.png','icons/maskable-512.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(NAME).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'}))))));
