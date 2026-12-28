@@ -35,13 +35,13 @@ async function answerAsk(id,same){
 const backupOf=d=>({app:'trainingstracker',format:FORMAT,savedAt:Date.now(),data:d.data});
 const canon=v=>Array.isArray(v)?'['+v.map(canon).join()+']':v&&typeof v==='object'?'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canon(v[k])).join()+'}':JSON.stringify(v??null);
 const sameData=(a,b)=>COL.every(c=>canon([...(a[c]||[])].sort((x,y)=>x.id<y.id?-1:1))===canon([...(b[c]||[])].sort((x,y)=>x.id<y.id?-1:1)));
-const DATED={sessions:['date'],runs:['date'],others:['date'],plans:['start','end'],weeks:['start'],units:['date','plannedDate'],events:['date'],goals:['from','by'],asks:['date']};
+const DATED={sessions:['date'],runs:['date'],others:['date'],plans:['start','end'],weeks:['start'],units:['date','plannedDate'],events:['date'],goals:['from','by'],asks:['date'],days:['date']};
 function readBackup(text){let b;try{b=JSON.parse(text)}catch(e){throw Error('Die Sicherung ist nicht lesbar. Es wurde nichts verändert.')}
   if(b?.app!=='trainingstracker'||!b.data||typeof b.data!=='object')throw Error('Das ist keine Sicherung dieser App. Es wurde nichts verändert.');
   const raw=migrate(b.data,b.format),data={};
   for(const c of COL){const x=raw[c]??[];if(!Array.isArray(x)||x.some(d=>!d||typeof d!=='object'||typeof d.id!=='string'||!d.id||(DATED[c]||[]).some(k=>!isDate(d[k])))||(c==='units'&&x.some(d=>!CK[d.kind]))||(c==='goals'&&x.some(d=>!GK[d.kind]||typeof d.target!=='number'))||(c==='sessions'&&x.some(d=>!Array.isArray(d.sets)))||(c==='plans'&&x.some(d=>dow(d.start)!==0||d.end<d.start||diff(d.start,d.end)>3700)))throw Error('Die Sicherung ist beschädigt. Es wurde nichts verändert.');data[c]=x}
   return{savedAt:b.savedAt,data}}
-const countText=d=>[[d.sessions,'Training','Trainings'],[d.runs,'Lauf','Läufe'],[d.units,'Planeinheit','Planeinheiten'],[d.goals,'Ziel','Ziele'],[d.events,'Wettkampf','Wettkämpfe']].map(([x,a,b])=>`${x.length} ${x.length===1?a:b}`).join(', ');
+const countText=d=>[[d.sessions,'Training','Trainings'],[d.runs,'Lauf','Läufe'],[d.units,'Planeinheit','Planeinheiten'],[d.goals,'Ziel','Ziele'],[d.events,'Wettkampf','Wettkämpfe']].map(([x,a,b])=>`${x.length} ${x.length===1?a:b}`).join(', ')+(d.days?.length?`, ${d.days.length} ${d.days.length===1?'Tag':'Tage'} Essen und Gewicht`:'')+(d.plans?.some(p=>p.food)?', mit Kalorienzielen':'');
 async function restore(data){const before=(await Store.dump()).data;await Store.replaceAll(data);render();toast('Sicherung eingelesen.',async()=>{await Store.replaceAll(before);render()})}
 async function exportFile(){const b=backupOf(await Store.dump()),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(b,null,1)],{type:'application/json'}));a.download='trainingstracker-'+today()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);await Store.setMeta('fileAt',Date.now());Sync.fileAt=Date.now()}
 

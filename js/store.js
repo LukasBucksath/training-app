@@ -1,11 +1,12 @@
 'use strict';
 /* Speicherschicht: einzige Stelle mit Zugriff auf IndexedDB.
    Aufrufe: collection(c).onSnapshot(f), doc('c/id').set(v), doc('c/id').delete(), batch([[c,id,v|null]]). */
-const FORMAT=3;
-const COL=['exercises','sessions','runs','others','plans','weeks','units','events','goals','deleted','asks'];
+const FORMAT=4;
+const COL=['exercises','sessions','runs','others','plans','weeks','units','events','goals','deleted','asks','days'];
 /* Umwandlung alter Daten: MIGRATE[n] macht aus {sammlung:[docs]} im Format n das Format n+1. */
-/* 2: freiwillige Felder rpe (Anstrengung 1 bis 10) und sessions.min. 3: freiwillige Felder plans.note, units.nr und exs[].note, goal auch bei Kraft */
-const MIGRATE={1:d=>d,2:d=>d};
+/* 2: freiwillige Felder rpe (Anstrengung 1 bis 10) und sessions.min. 3: freiwillige Felder plans.note, units.nr und exs[].note, goal auch bei Kraft.
+   4: neue Sammlung days (gegessene kcal und Morgengewicht je Tag), freiwilliges Feld plans.food (Kalorienziele) */
+const MIGRATE={1:d=>d,2:d=>d,3:d=>d};
 function migrate(data,from){
   if(!Number.isInteger(from)||from<1)throw Error('Das Datenformat ist unbekannt.');
   if(from>FORMAT)throw Error('Die Daten stammen aus einer neueren Fassung der App. Bitte zuerst die App aktualisieren.');
@@ -20,7 +21,7 @@ const Store=(()=>{
   const tell=async cs=>{for(const c of cs)if(L[c]){const rows=await read(c),s={docs:rows.map(({id,...v})=>({id,data:()=>v}))};L[c].forEach(f=>f(s))}};
   const bump=tx=>{const m=tx.objectStore('meta'),r=m.get('rev');r.onsuccess=()=>m.put((r.result||0)+1,'rev')};
   async function open(){
-    const r=indexedDB.open('trainingstracker',1);
+    const r=indexedDB.open('trainingstracker',2);
     r.onupgradeneeded=()=>{for(const c of COL)if(!r.result.objectStoreNames.contains(c))r.result.createObjectStore(c,{keyPath:'id'});if(!r.result.objectStoreNames.contains('meta'))r.result.createObjectStore('meta')};
     idb=await req(r);idb.onversionchange=()=>idb.close();
     const fmt=await meta('format');

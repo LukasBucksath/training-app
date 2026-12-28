@@ -56,3 +56,22 @@ function race(){const e=nextEv()[0];if(!e)return null;const t=today(),from=e.fro
   return{e,days,time,parts,pct:parts.length?Math.round(sum(parts,'pct')/parts.length):null}}
 /* Kalendertag: frei, geplant, gemacht oder Wettkampf */
 const dayKind=d=>evOn(d).length?'race':Object.values(CK).some(c=>S[c].some(e=>e.date===d))?'done':dayUnits(d).some(u=>ustat(u)==='offen')?(d<today()?'missed':'plan'):'free';
+
+/* Essen und Gewicht. plan.food: base (Bedarf ohne Training), min (Untergrenze), days {Datum:{a:Zuschlag,d:Defizit,p:Eiweiß,c:Kohlenhydrate,cr:dasselbe in der Reduktion}},
+   weight {from,to,start,end,hold: Ende des Haltens}, sets [{from,cut,adj}] mit den Einstellungen ab einem Tag, damit alte Ziele stehen bleiben. */
+const food=()=>plan()?.food||null;
+const foodSet=d=>(food()?.sets||[]).filter(s=>s.from<=d).sort((a,b)=>a.from<b.from?-1:1).at(-1)||{cut:true,adj:0};
+function kcal(d){const F=food(),x=F?.days?.[d];if(!x)return null;const s=foodSet(d),cut=s.cut?x.d||0:0,adj=s.adj||0;
+  return{v:Math.max(F.min||0,F.base+(x.a||0)-cut+adj),a:x.a||0,cut,adj,p:x.p||'',c:cut&&x.cr||x.c||''}}
+const dayLog=d=>S.days.find(x=>x.date===d)||null;
+/* Schnitt der letzten sieben Tage. Einzelne Werte schwanken durch Wasser und Essen. */
+function kgAvg(d){const x=S.days.filter(q=>q.date<=d&&q.date>add(d,-7)&&pos(q.kg));return x.length?{v:sum(x,'kg')/x.length,n:x.length}:null}
+function kgSoll(d){const w=food()?.weight;if(!w||w.hold&&d>w.hold)return null;return w.start+(w.end-w.start)*clamp(diff(w.from,d)/Math.max(1,diff(w.from,w.to)),0,1)}
+/* Gegensteuern nach den Regeln des Plans. Braucht je Woche mindestens drei Messungen und volle Wochen seit der letzten Änderung. */
+function kgHint(t=today()){const w=food()?.weight;if(!w)return null;const s=foodSet(t),a=[0,1,2,3].map(i=>kgAvg(add(t,-7*i))),ok=(n,from)=>a.slice(0,n+1).every(q=>q&&q.n>=3)&&add(t,-7*n)>=from&&(!s.from||add(t,-7*n)>=s.from),c=i=>a[i].v-a[i+1].v;
+  if(t>=w.from&&t<=w.to){if(!s.cut)return null;
+    if(ok(2,w.from)&&c(0)<-.5&&c(1)<-.5)return{by:150,text:'Du verlierst seit zwei Wochen mehr als 0,5 kg pro Woche. Dein Plan sieht dann 150 kcal pro Tag mehr vor.'};
+    if(ok(3,w.from)&&(a[0].v-a[3].v)/3>-.1)return{by:-100,text:'Du verlierst seit drei Wochen weniger als 0,1 kg pro Woche. Dein Plan sieht dann 100 kcal pro Tag weniger vor.'}}
+  else if(t>w.to&&ok(3,w.to)){if([0,1,2].every(i=>c(i)>.3))return{by:-150,text:'Dein Gewicht steigt seit drei Wochen um mehr als 0,3 kg pro Woche. Dein Plan sieht dann 150 kcal pro Tag weniger vor.'};
+    if([0,1,2].every(i=>c(i)<-.3))return{by:150,text:'Dein Gewicht fällt seit drei Wochen um mehr als 0,3 kg pro Woche. Dein Plan sieht dann 150 kcal pro Tag mehr vor.'}}
+  return null}
