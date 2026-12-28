@@ -12,7 +12,7 @@ h1{font-size:40px}h2{font-size:27px;margin:32px 0 10px}h3{font-size:21px}p{margi
 .w{max-width:720px;margin:auto;padding:0 16px}.m{color:var(--mut);font-size:14px}
 button,input,select,textarea{font:inherit;color:inherit}
 button{min-height:44px;border:0;border-radius:8px;background:var(--soft);padding:9px 15px;cursor:pointer;font-weight:600}
-button.p{background:var(--acc);color:var(--on)}button.t{background:none;color:var(--link);padding:9px 4px}
+button.p,a.p{background:var(--acc);color:var(--on)}a.p{display:inline-flex;align-items:center;min-height:44px;border-radius:8px;padding:9px 15px;font-weight:600;text-decoration:none}button.t{background:none;color:var(--link);padding:9px 4px}
 :focus-visible{outline:3px solid var(--link);outline-offset:2px}
 .r{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.sp{justify-content:space-between}
 .li{display:flex;width:100%;gap:12px;align-items:center;text-align:start;background:none;border-radius:0;border-bottom:1px solid var(--line);padding:12px 0;font-weight:400}

@@ -81,21 +81,41 @@ async function make(family, kind) {
   } catch (e) { return message(e.message || String(e)); }
 }
 
+// Plan in den Apple-Kalender „Training“ übertragen
+async function calendar() {
+  try {
+    const [run, backup, runs] = await Promise.all([program(), data('backup.json'), data('runs.json')]);
+    return await run('kalender', backup, runs);
+  } catch (e) { return e.message || String(e); }
+}
+async function tell(text) {
+  const a = new Alert();
+  a.title = 'Kalender';
+  a.message = text;
+  a.addCancelAction('Fertig');
+  await a.presentAlert();
+}
+
 if (config.runsInWidget) {
   const w = await make(config.widgetFamily, args.widgetParameter);
   w.refreshAfterDate = new Date(Date.now() + 30 * 6e4);
   Script.setWidget(w);
+} else if (args.shortcutParameter) {
+  Script.setShortcutOutput(await calendar());
 } else {
   if (!key('user') || !key('token')) await login();
+  const direct = args.queryParameters && args.queryParameters.kalender;
+  if (direct) await tell(await calendar());
   const a = new Alert();
   a.title = 'Trainings-Widgets';
-  for (const n of ['Groß: Überblick', 'Mittel: nächste Einheit', 'Klein: Kalender', 'Klein: nächste Einheit', 'Zugang ändern']) a.addAction(n);
+  for (const n of ['Groß: Überblick', 'Mittel: nächste Einheit', 'Klein: Kalender', 'Klein: nächste Einheit', 'Kalender abgleichen', 'Zugang ändern']) a.addAction(n);
   a.addCancelAction('Fertig');
-  const i = await a.presentSheet();
+  const i = direct ? -1 : await a.presentSheet();
   if (i === 0) await (await make('large')).presentLarge();
   if (i === 1) await (await make('medium')).presentMedium();
   if (i === 2) await (await make('small')).presentSmall();
   if (i === 3) await (await make('small', 'Einheit')).presentSmall();
-  if (i === 4) await login();
+  if (i === 4) await tell(await calendar());
+  if (i === 5) await login();
 }
 Script.complete();

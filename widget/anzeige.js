@@ -62,13 +62,45 @@ function wLarge(w){w.setPadding(16,16,14,16);const R=race(),rd=ready1(),u=nextUn
   x.slice(0,3).forEach((q,i)=>{if(i)w.addSpacer(3);const r=wrow(w,6);const a=r.addStack();a.layoutHorizontally();a.size=new Size(58,0);wt(a,short(q.e.date),13,'mut');a.addSpacer();wt(r,ename(q)+(q.c==='runs'?', '+f(q.e.km)+' km':''),13,'ink','medium');wright(r,64,level(q.v),13,i?'mut':'acc','semibold')})}
 const udescW=u=>u.kind==='kraft'?(u.exs||[]).map(x=>exn(x.ex)).join(', '):[pos(u.km)&&f(u.km)+' km',pos(u.elev)&&f(u.elev,0)+' Hm',pos(u.min)&&f(u.min,0)+' min',u.goal].filter(Boolean).join(', ');
 
+/* Apple-Kalender: überträgt Plan und Wettkämpfe in den Kalender „Training“. Fasst nur Termine mit eigener Kennung in den Notizen an.
+   Eine von Hand gesetzte Uhrzeit bleibt. */
+const CALNAME='Training',CALTAG='Trainings-App-Kennung: ';
+function calWant(){const M=new Map();
+  for(const e of S.events)M.set('w_'+e.id,{title:'Wettkampf: '+e.name,date:e.date,days:e.days||1,notes:evsubW(e)});
+  for(const u of unitsOf()){const s=ustat(u);if(s==='ausgelassen'||(u.type==='Wettkampf'&&evOn(u.date).length))continue;
+    M.set('u_'+u.id,{title:(s==='erledigt'?'✓ ':'')+uname(u)+(pos(u.km)?', '+f(u.km)+' km':''),date:u.date,days:1,notes:[[pos(u.elev)&&f(u.elev,0)+' Hm',pos(u.min)&&f(u.min,0)+' min'].filter(Boolean).join(', '),u.goal,...(u.exs||[]).map(x=>exn(x.ex)+(xtext(x)?': '+xtext(x):''))].filter(Boolean).join('\n')})}
+  return M}
+const evsubW=e=>[pos(e.km)&&f(e.km)+' km',pos(e.elev)&&f(e.elev,0)+' Hm',e.goal&&'Ziel: '+e.goal].filter(Boolean).join(', ');
+async function calSync(){
+  const cal=(await Calendar.forEvents()).find(c=>c.title.trim().toLowerCase()===CALNAME.toLowerCase()&&c.allowsContentModifications);
+  if(!cal)throw Error(`Es gibt noch keinen Kalender „${CALNAME}“. Leg ihn in der Kalender-App an: unten auf „Kalender“, dann „Kalender hinzufügen“.`);
+  const t=today(),want=calWant(),seen=new Set(),n={neu:0,akt:0,weg:0};
+  const at=(d,h)=>{const x=P(d);x.setHours(h);return x};
+  for(const ev of await CalendarEvent.between(P(add(t,-400)),P(add(t,900)),[cal])){
+    const id=(ev.notes||'').split(CALTAG)[1]?.trim().split(/\s/)[0];if(!id)continue;
+    const w=want.get(id),day=D0(ev.startDate);
+    /* Vergangenes bleibt stehen, wenn es den Eintrag im Plan nicht mehr gibt */
+    if(!w||seen.has(id)){if(seen.has(id)||day>=t||get('units',id.slice(2))){ev.remove();n.weg++}continue}
+    seen.add(id);const notes=(w.notes+'\n\n'+CALTAG+id).trim();let ch=false;
+    if(ev.title!==w.title){ev.title=w.title;ch=true}
+    if((ev.notes||'').trim()!==notes){ev.notes=notes;ch=true}
+    if(ev.isAllDay){if(day!==w.date||D0(ev.endDate)!==add(w.date,w.days-1)){ev.startDate=at(w.date,0);ev.endDate=at(add(w.date,w.days-1),20);ch=true}}
+    else if(day!==w.date){const a=ev.startDate,len=ev.endDate-a,x=P(w.date);x.setHours(a.getHours(),a.getMinutes());ev.startDate=x;ev.endDate=new Date(x.getTime()+len);ch=true}
+    if(ch){ev.save();n.akt++}}
+  for(const[id,w]of want){if(seen.has(id)||w.date<add(t,-400)||w.date>add(t,890))continue;const ev=new CalendarEvent();ev.title=w.title;ev.notes=(w.notes+'\n\n'+CALTAG+id).trim();ev.calendar=cal;ev.isAllDay=true;ev.startDate=at(w.date,0);ev.endDate=at(add(w.date,w.days-1),20);ev.save();n.neu++}
+  return`Kalender „${CALNAME}“ ist aktuell: ${n.neu} neu, ${n.akt} geändert, ${n.weg} entfernt.`}
+/* Nach dem ersten Lauf von Hand hält das große Widget den Kalender aktuell. Nur eins, damit nichts doppelt entsteht. */
+const calFlag=()=>{const fm=FileManager.local();return[fm,fm.joinPath(fm.documentsDirectory(),'trainingstracker-widget-kalender')]};
+async function calAuto(){try{const[fm,p]=calFlag();if(fm.fileExists(p))await calSync()}catch(e){}}
+
 /* backup und runs sind die Dateien aus dem privaten Repository, als Text */
 function widgetFor(family,backup,runs,kind=args.widgetParameter){
   const small=String(kind||'').trim().toLowerCase().startsWith('einheit')?wUnit:wSmall;
   const d=readBackup(backup).data;for(const c of COL)setCol(c,d[c]);
   if(runs){let l=null;try{l=JSON.parse(runs)}catch(e){}if(Array.isArray(l))for(const[c,id,v]of mergeRuns(l).ops)setCol(c,[...S[c].filter(q=>q.id!==id),...(v?[{...v,id}]:[])])}
+  if(family==='kalender')return calSync().then(x=>{const[fm,p]=calFlag();fm.writeString(p,'an');return x});
   /* Ab hier asynchron. Fehler müssen hier enden, das eingefügte Skript fängt sie nicht mehr. */
-  return loadBody().then(l=>{setBody(l);const w=new ListWidget();w.backgroundColor=wc('bg');({small,medium:wMedium}[family]||wLarge)(w);return w})
+  return Promise.all([loadBody(),family==='large'&&config.runsInWidget?calAuto():0]).then(([l])=>{setBody(l);const w=new ListWidget();w.backgroundColor=wc('bg');({small,medium:wMedium}[family]||wLarge)(w);return w})
     .catch(e=>{const w=new ListWidget();w.backgroundColor=wc('bg');wt(w,'Anzeige fehlgeschlagen: '+(e.message||e),13,'ink','regular',5);return w})}
 /* Körperwerte selbst laden, damit niemand das Skript neu einfügen muss. Ohne Netz gilt der letzte Stand, ohne Datei fehlen sie nur. */
 async function loadBody(){const K='trainingstracker-widget-',fm=FileManager.local(),p=fm.joinPath(fm.documentsDirectory(),K+'health.json');
