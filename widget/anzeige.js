@@ -1,5 +1,5 @@
 'use strict';
-/* Zeichnet die Widgets. Läuft in Scriptable, zusammen mit den Rechendateien der App. Klein: Kalender. Mittel: nächste Einheit. Groß: Überblick. */
+/* Zeichnet die Widgets. Läuft in Scriptable, zusammen mit den Rechendateien der App. Klein: Kalender, mit Parameter „Einheit“ die nächste Einheit. Mittel: nächste Einheit. Groß: Überblick. */
 const WC={bg:'#2b2d42',ink:'#edf2f4',mut:'#b0b9ca',line:'#4d5170',acc:'#ef8354',on:'#2b2d42'},wc=k=>new Color(WC[k]);
 const wt=(s,t,size,k='ink',w='regular',lines=1)=>{const x=s.addText(String(t));x.font=Font[w+'SystemFont'](size);x.textColor=wc(k);x.lineLimit=lines;return x};
 const wrow=(s,gap=0)=>{const r=s.addStack();r.layoutHorizontally();r.centerAlignContent();r.spacing=gap;return r};
@@ -8,7 +8,7 @@ const canvas=(w,h)=>{const c=new DrawContext();c.size=new Size(w,h);c.opaque=fal
 const wpct=p=>p==null?'–':p+' %';
 /* Text in einem Kästchen senkrecht mittig, drawTextInRect beginnt sonst oben */
 function boxText(c,t,x,y,w,h,size,k,bold){c.setFont(Font[(bold?'bold':'regular')+'SystemFont'](size));c.setTextColor(wc(k));c.setTextAlignedCenter();c.drawTextInRect(t,new Rect(x,y+(h-size*1.2)/2,w,size*1.3))}
-function ring(p,d,size){const c=canvas(d,d),r=d/2-4,at=a=>new Point(d/2+r*Math.sin(a),d/2-r*Math.cos(a)),arc=(to,k)=>{const q=new Path();q.move(at(0));const n=Math.max(2,Math.ceil(to*72));for(let i=1;i<=n;i++)q.addLine(at(to*2*Math.PI*i/n));c.addPath(q);c.setStrokeColor(wc(k));c.setLineWidth(6);c.strokePath()};
+function ring(p,d,size,lw=6){const c=canvas(d,d),r=d/2-4,at=a=>new Point(d/2+r*Math.sin(a),d/2-r*Math.cos(a)),arc=(to,k)=>{const q=new Path();q.move(at(0));const n=Math.max(2,Math.ceil(to*72));for(let i=1;i<=n;i++)q.addLine(at(to*2*Math.PI*i/n));c.addPath(q);c.setStrokeColor(wc(k));c.setLineWidth(lw);c.strokePath()};
   arc(1,'line');if(p)arc(p/100,'acc');boxText(c,wpct(p),0,0,d,d,size,'ink',true);return c.getImage()}
 function strip(p,w){const c=canvas(w,6),b=(x,k)=>{const q=new Path();q.addRoundedRect(new Rect(0,0,x,6),3,3);c.addPath(q);c.setFillColor(wc(k));c.fillPath()};b(w,'line');if(p)b(Math.max(6,w*p/100),'acc');return c.getImage()}
 const pic=(s,img,w,h)=>{const i=s.addImage(img);i.imageSize=new Size(w,h);return i};
@@ -30,6 +30,14 @@ function wSmall(w){w.setPadding(12,12,10,12);const t=today(),m=t.slice(0,7),firs
     boxText(c,String(P(d).getDate()),x,y,D,R,rows>5?9:10,k==='done'||k==='race'?'on':k==='free'&&!now?'mut':'ink',now||k==='race');
     if(now){c.setFillColor(wc(k==='done'||k==='race'?'on':'ink'));c.fillRect(new Rect(x+D/2-4,y+R/2+(rows>5?4.6:5.2),8,1.2))}});
   pic(w,c.getImage(),W,H);w.addSpacer()}
+
+/* Nächste Einheit in Klein, gleicher Inhalt wie in Mittel */
+function wUnit(w){w.setPadding(12,12,12,12);const u=nextUnit(),K=dim()[0]-24;
+  if(!u){wt(w,'Nächste Einheit',12,'acc','semibold');w.addSpacer(6);wt(w,plan()?'Nichts mehr offen':'Noch kein Plan',16,'ink','bold',2);w.addSpacer();return}
+  const r=readyFor(u),h=wrow(w),a=wcol(h,1);a.size=new Size(K-50,0);wt(a,near(u.date),13,'acc','semibold').minimumScaleFactor=.8;wt(a,KIND[u.kind],12,'mut');h.addSpacer();pic(h,ring(r.pct,44,10,4),44,44);
+  w.addSpacer(5);wt(w,uname(u),uname(u).length>14?14:16,'ink','bold').minimumScaleFactor=.75;
+  const facts=[pos(u.km)&&f(u.km)+' km',pos(u.elev)&&f(u.elev,0)+' Hm',pos(u.min)&&f(u.min,0)+' min'].filter(Boolean).join(', ');if(facts){w.addSpacer(2);wt(w,facts,12,'ink','medium').minimumScaleFactor=.8}
+  const t=u.kind==='kraft'&&u.exs?.length?udescW(u):u.goal||'Kein Ziel eingetragen';w.addSpacer(2);wt(w,t,11,'mut','regular',dim()[0]<150?2:3);w.addSpacer()}
 
 function wMedium(w){w.setPadding(14,16,14,16);const u=nextUnit();
   if(!u){wt(w,'Nächste Einheit',12,'mut','semibold');w.addSpacer(6);wt(w,plan()?'Nichts mehr offen':'Noch kein Plan',20,'ink','bold');w.addSpacer(4);wt(w,plan()?'Im Plan steht keine offene Einheit mehr.':'Leg in der App unter „Plan“ einen Trainingsplan an.',13,'mut','regular',2);w.addSpacer();return}
@@ -55,11 +63,12 @@ function wLarge(w){w.setPadding(16,16,14,16);const R=race(),rd=ready1(),u=nextUn
 const udescW=u=>u.kind==='kraft'?(u.exs||[]).map(x=>exn(x.ex)).join(', '):[pos(u.km)&&f(u.km)+' km',pos(u.elev)&&f(u.elev,0)+' Hm',pos(u.min)&&f(u.min,0)+' min',u.goal].filter(Boolean).join(', ');
 
 /* backup und runs sind die Dateien aus dem privaten Repository, als Text */
-function widgetFor(family,backup,runs){
+function widgetFor(family,backup,runs,kind=args.widgetParameter){
+  const small=String(kind||'').trim().toLowerCase().startsWith('einheit')?wUnit:wSmall;
   const d=readBackup(backup).data;for(const c of COL)setCol(c,d[c]);
   if(runs){let l=null;try{l=JSON.parse(runs)}catch(e){}if(Array.isArray(l))for(const[c,id,v]of mergeRuns(l).ops)setCol(c,[...S[c].filter(q=>q.id!==id),...(v?[{...v,id}]:[])])}
   /* Ab hier asynchron. Fehler müssen hier enden, das eingefügte Skript fängt sie nicht mehr. */
-  return loadBody().then(l=>{setBody(l);const w=new ListWidget();w.backgroundColor=wc('bg');({small:wSmall,medium:wMedium}[family]||wLarge)(w);return w})
+  return loadBody().then(l=>{setBody(l);const w=new ListWidget();w.backgroundColor=wc('bg');({small,medium:wMedium}[family]||wLarge)(w);return w})
     .catch(e=>{const w=new ListWidget();w.backgroundColor=wc('bg');wt(w,'Anzeige fehlgeschlagen: '+(e.message||e),13,'ink','regular',5);return w})}
 /* Körperwerte selbst laden, damit niemand das Skript neu einfügen muss. Ohne Netz gilt der letzte Stand, ohne Datei fehlen sie nur. */
 async function loadBody(){const K='trainingstracker-widget-',fm=FileManager.local(),p=fm.joinPath(fm.documentsDirectory(),K+'health.json');

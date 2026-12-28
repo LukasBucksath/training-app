@@ -1,5 +1,5 @@
 // Trainings-Widgets für Scriptable. Einmal einfügen, danach aktualisiert sich die Anzeige selbst.
-// Klein: Kalender. Mittel: nächste Einheit. Groß: Überblick.
+// Klein: Kalender, mit Parameter „Einheit“ die nächste Einheit. Mittel: nächste Einheit. Groß: Überblick.
 const K = 'trainingstracker-widget-';
 const PARTS = ['js/store.js', 'js/kern.js', 'js/form.js', 'js/abgleich.js', 'widget/anzeige.js'];
 const fm = FileManager.local();
@@ -73,28 +73,29 @@ function message(text) {
   return w;
 }
 
-async function make(family) {
+async function make(family, kind) {
   if (!key('user') || !key('token')) return message('Öffne Scriptable und starte dieses Skript einmal, um den Zugang einzutragen.');
   try {
     const [run, backup, runs] = await Promise.all([program(), data('backup.json'), data('runs.json')]);
-    return run(family, backup, runs);
+    return run(family, backup, runs, kind);
   } catch (e) { return message(e.message || String(e)); }
 }
 
 if (config.runsInWidget) {
-  const w = await make(config.widgetFamily);
+  const w = await make(config.widgetFamily, args.widgetParameter);
   w.refreshAfterDate = new Date(Date.now() + 30 * 6e4);
   Script.setWidget(w);
 } else {
   if (!key('user') || !key('token')) await login();
   const a = new Alert();
   a.title = 'Trainings-Widgets';
-  for (const n of ['Groß: Überblick', 'Mittel: nächste Einheit', 'Klein: Kalender', 'Zugang ändern']) a.addAction(n);
+  for (const n of ['Groß: Überblick', 'Mittel: nächste Einheit', 'Klein: Kalender', 'Klein: nächste Einheit', 'Zugang ändern']) a.addAction(n);
   a.addCancelAction('Fertig');
   const i = await a.presentSheet();
   if (i === 0) await (await make('large')).presentLarge();
   if (i === 1) await (await make('medium')).presentMedium();
   if (i === 2) await (await make('small')).presentSmall();
-  if (i === 3) await login();
+  if (i === 3) await (await make('small', 'Einheit')).presentSmall();
+  if (i === 4) await login();
 }
 Script.complete();
