@@ -1,10 +1,11 @@
 'use strict';
 /* Speicherschicht: einzige Stelle mit Zugriff auf IndexedDB.
    Aufrufe: collection(c).onSnapshot(f), doc('c/id').set(v), doc('c/id').delete(), batch([[c,id,v|null]]). */
-const FORMAT=2;
+const FORMAT=3;
 const COL=['exercises','sessions','runs','others','plans','weeks','units','events','goals','deleted','asks'];
 /* Umwandlung alter Daten: MIGRATE[n] macht aus {sammlung:[docs]} im Format n das Format n+1. */
-const MIGRATE={1:d=>d};/* 2: freiwillige Felder rpe (Anstrengung 1 bis 10) und sessions.min */
+/* 2: freiwillige Felder rpe (Anstrengung 1 bis 10) und sessions.min. 3: freiwillige Felder plans.note, units.nr und exs[].note, goal auch bei Kraft */
+const MIGRATE={1:d=>d,2:d=>d};
 function migrate(data,from){
   if(!Number.isInteger(from)||from<1)throw Error('Das Datenformat ist unbekannt.');
   if(from>FORMAT)throw Error('Die Daten stammen aus einer neueren Fassung der App. Bitte zuerst die App aktualisieren.');

@@ -45,13 +45,16 @@ const save=async(c,id,data)=>!!await write([[c,id,data]]);
 const plan=()=>S.plans.find(p=>p.active)||null;
 const unitsOf=(p=plan())=>p?S.units.filter(u=>u.planId===p.id):[];
 const KO={kraft:0,lauf:1,sonst:2};
-const byDay=(a,b)=>a.date<b.date?-1:a.date>b.date?1:KO[a.kind]-KO[b.kind]||(a.id<b.id?-1:1);
+/* nr: gewünschte Reihenfolge am selben Tag, sonst Kraft vor Lauf */
+const byDay=(a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.nr??KO[a.kind])-(b.nr??KO[b.kind])||(a.id<b.id?-1:1);
 const weekId=(p,m)=>p.id+'_'+m,week=(p,m)=>get('weeks',weekId(p,m))||{};
 const weeksOf=p=>{const r=[];for(let m=p.start;m<=p.end;m=add(m,7))r.push(m);return r};
 const weekNo=(p,m)=>diff(p.start,m)/7+1,weekCount=p=>Math.round((diff(p.start,p.end)+1)/7);
 const inPlan=(p,d)=>!!p&&d>=p.start&&d<=p.end;
 const weekUnits=(p,m)=>unitsOf(p).filter(u=>u.date>=m&&u.date<=add(m,6)).sort(byDay);
 const dayUnits=d=>unitsOf().filter(u=>u.date===d).sort(byDay);
+/* Vorgabe einer geplanten Übung. note trägt Spannen und Zusätze wie "6–8 Wdh." oder "je Bein". */
+const xtext=x=>[x.sets&&x.sets+(x.sets===1?' Satz':' Sätze'),x.reps&&x.reps+' Wdh.',x.kg&&f(x.kg)+' kg',x.note].filter(Boolean).join(', ');
 const uname=u=>u.title||(u.kind==='lauf'&&u.type)||KIND[u.kind];
 
 /* Zuordnung: Einheit -> Eintrag. planId 'keine' heißt: gehört ausdrücklich zu keiner Einheit. */

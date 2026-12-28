@@ -34,7 +34,7 @@ function wMedium(w){w.setPadding(14,16,14,16);const u=nextUnit();
   const r=readyFor(u),row=w.addStack();row.layoutHorizontally();row.spacing=14;
   const a=wcol(row,3);wt(a,near(u.date)+', '+KIND[u.kind],12,'acc','semibold');wt(a,uname(u),20,'ink','bold').minimumScaleFactor=.75;
   const facts=[u.kind==='lauf'&&u.title&&u.type,pos(u.km)&&f(u.km)+' km',pos(u.elev)&&f(u.elev,0)+' Hm',pos(u.min)&&f(u.min,0)+' min'].filter(Boolean).join(', ');if(facts)wt(a,facts,13,'ink','medium');
-  if(u.kind==='kraft'){const x=u.exs||[];for(const q of x.slice(0,x.length>3?2:3))wt(a,exn(q.ex)+(pos(q.sets)?' '+q.sets+' × '+(pos(q.reps)||'?'):'')+(pos(q.kg)?', '+f(q.kg)+' kg':''),13);if(x.length>3)wt(a,`und ${x.length-2} weitere`,13,'mut');if(!x.length)wt(a,'Noch keine Übungen geplant',13,'mut')}
+  if(u.kind==='kraft'){const x=u.exs||[];const n=x.length>3||(x.length>2&&u.goal)?2:3,more=x.length-n,span=q=>pos(q.reps)||(/^\d+(–\d+)?( s\b)?/.exec(q.note||'')||[])[0];for(const q of x.slice(0,n))wt(a,exn(q.ex)+(pos(q.sets)?' '+q.sets+(span(q)?' × '+span(q):' Sätze'):'')+(pos(q.kg)?', '+f(q.kg)+' kg':''),13).minimumScaleFactor=.8;const l=[more>0&&`und ${more} weitere`,u.goal].filter(Boolean).join('. ');if(l)wt(a,l,13,'mut');if(!x.length)wt(a,'Noch keine Übungen geplant',13,'mut')}
   else wt(a,u.goal?'Ziel: '+u.goal:'Kein Ziel eingetragen',13,u.goal?'ink':'mut','regular',facts?2:3);
   a.addSpacer();wt(a,'Belastung etwa '+level(r.load),12,'mut');
   row.addSpacer();const b=wcol(row,4);b.size=new Size(76,0);pic(b,ring(r.pct,76,18),76,76);const l=wrow(b);l.addSpacer();wt(l,'bereit',12,'mut');l.addSpacer();b.addSpacer()}
